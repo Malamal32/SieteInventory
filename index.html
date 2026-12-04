@@ -9,6 +9,13 @@
 <x-dc>
 <helmet>
 <link rel="stylesheet" href="_ds/broadsheet-5cf537c0-7156-4ddf-8ced-4f5856ab98e3/styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#f4f2ee">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Parts">
 <script src="_ds/broadsheet-5cf537c0-7156-4ddf-8ced-4f5856ab98e3/_ds_bundle.js"></script>
 <script src="inventory-data.js"></script>
 <style>
@@ -39,19 +46,6 @@
   a { color: var(--color-accent); }
   a:hover { color: var(--color-accent-700); }
   button { font-family: inherit; }
-  .maintenance-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 22px;
-    border-radius: var(--radius-md);
-    background: var(--color-accent);
-    color: #fff;
-    font-weight: 700;
-    text-decoration: none;
-  }
-  .maintenance-link:hover { background: var(--color-accent-700); color: #fff; }
-  .maintenance-link:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 3px; }
 </style>
 </helmet>
 
@@ -61,13 +55,12 @@
     <img src="siete-logo.png" alt="Siete" style="width:92px;height:auto;mix-blend-mode:multiply">
     <div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:var(--color-brand)">Siete Maintenance</div>
     <h1 style="font-size:clamp(34px,6vw,52px);margin:0;width:100%;line-height:1.15">Parts Locator</h1>
-    <p style="margin:0 auto;max-width:56ch;font-size:16px;color:color-mix(in srgb, var(--color-text) 72%, transparent);text-wrap:pretty">Search a part name, description, measurement, machine, manufacturer, part number or bin code. Every result carries its location.</p>
-    <a class="maintenance-link" href="https://malamal32.github.io/SieteMaintenanceV2/"><span aria-hidden="true">←</span> Maintenance Portal</a>
+    <p style="margin:0 auto;max-width:56ch;font-size:16px;color:color-mix(in srgb, var(--color-text) 72%, transparent);text-wrap:pretty">Search a part name, description, measurement, machine, manufacturer, SAP number, part number or bin code. Every result carries its location.</p>
   </div>
 
   <div style="position:sticky;top:0;z-index:5;background:var(--color-bg);padding:var(--space-2) 0 var(--space-3)">
     <div style="display:flex;gap:var(--space-2);align-items:stretch">
-      <input class="input" ref="{{ searchRef }}" value="{{ q }}" onChange="{{ onQuery }}" placeholder="e.g. 6205 bearing · SKF · push button green · 1/2 npt · 1A07E01B" aria-label="Search parts" style="flex:1 1 auto;min-width:0;min-height:56px;font-size:19px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-md)">
+      <input class="input" ref="{{ searchRef }}" value="{{ q }}" onChange="{{ onQuery }}" placeholder="e.g. 6205 bearing · SKF · 800551793 · push button green · 1A07E01B" aria-label="Search parts" style="flex:1 1 auto;min-width:0;min-height:56px;font-size:19px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-md)">
       <sc-if value="{{ hasQuery }}">
         <button class="btn btn-secondary" onClick="{{ onClear }}" style="flex:0 0 auto;min-height:56px">Clear</button>
       </sc-if>
@@ -192,6 +185,9 @@
             <span style="font-size:13px;color:var(--color-royal);line-height:1.35;letter-spacing:0.01em">{{ it.sub }}</span>
           </span>
           <span style="flex:0 0 190px;display:flex;flex-direction:column;gap:3px;text-align:left">
+            <sc-if value="{{ it.hasSap }}" hint-placeholder-val="{{ true }}">
+              <span style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:0.02em;color:var(--color-accent-800)">{{ it.sapText }}</span>
+            </sc-if>
             <span style="font-size:14px;font-variant-numeric:tabular-nums">{{ it.pnText }}</span>
             <span style="font-size:12px;color:var(--color-royal)">{{ it.supText }}</span>
           </span>
@@ -346,7 +342,7 @@ class Component extends DCLogic {
             overrides: {}, pending: {}, history: [], who: "", whoDraft: "",
             confirm: null, editing: null, editForm: {}, editNote: "", historyOpen: false,
             added: [], formOpen: false, formNote: "",
-            form: { d: "", c: "", t: "", m: "", ln: "", p: "", loc: "", s: "", pn: "", q: "" } };
+            form: { d: "", c: "", sap: "", t: "", m: "", ln: "", p: "", loc: "", s: "", pn: "", q: "" } };
 
   KEY = "siete-parts-stock-edits-v1";
   ADDKEY = "siete-parts-added-v1";
@@ -359,6 +355,7 @@ class Component extends DCLogic {
     { key: "c", label: "Characteristics / specs", hint: "Size, rating, model" },
     { key: "loc", label: "Location", hint: "e.g. 1A07E01B" },
     { key: "q", label: "On hand", hint: "0" },
+    { key: "sap", label: "SAP no.", hint: "e.g. 800551793" },
     { key: "t", label: "Category", hint: "e.g. MECHANICAL" },
     { key: "m", label: "Machine", hint: "e.g. BAGGER" },
     { key: "ln", label: "Line", hint: "e.g. L3 L4" },
@@ -393,15 +390,16 @@ class Component extends DCLogic {
       id: f.id || ("new-" + Date.now()),
       d: up(f.d) || "(no description)", c: up(f.c),
       t: up(f.t).toUpperCase(), m: up(f.m).toUpperCase(), p: up(f.p).toUpperCase(),
-      s: up(f.s), pn: up(f.pn), loc: loc, seg: seg, bay: seg ? seg[0] + seg[1] : "",
+      s: up(f.s), pn: up(f.pn), sap: up(f.sap), loc: loc, seg: seg, bay: seg ? seg[0] + seg[1] : "",
       q: f.q === "" || f.q === undefined || f.q === null ? 0 : (parseInt(f.q, 10) || 0),
       lnRaw: up(f.ln).toUpperCase(), ln: this.parseLines(up(f.ln)), isNew: !!f.isNew
     };
     rec.ln = rec.ln.length ? rec.ln : ["ALL"];
-    const blob = [rec.d, rec.c, rec.pn, rec.m, rec.s, rec.t, rec.loc, rec.p, rec.lnRaw]
+    const blob = [rec.d, rec.c, rec.sap, rec.pn, rec.m, rec.s, rec.t, rec.loc, rec.p, rec.lnRaw]
       .filter(Boolean).join(" ").toLowerCase();
     rec._b = blob;
     rec._pn = rec.pn.toLowerCase().replace(/[^a-z0-9]/g, "");
+    rec._sap = rec.sap.toLowerCase().replace(/[^a-z0-9]/g, "");
     rec._w = blob.split(/[^a-z0-9/]+/).filter(w => w.length > 1)
       .filter((w, i, a) => a.indexOf(w) === i);
     return rec;
@@ -617,6 +615,10 @@ class Component extends DCLogic {
   };
 
   componentDidMount() {
+    // installable-app support: only when served over http(s), never from a file
+    if (window.navigator.serviceWorker && window.location.protocol.indexOf("http") === 0) {
+      window.navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
     this.pull(0);
     this.loadStore();
     this.loadAdded();
@@ -677,11 +679,16 @@ class Component extends DCLogic {
 
   scoreTok(it, t) {
     const digits = t.replace(/[^a-z0-9]/g, "");
+    if (it._sap && digits.length >= 3) {
+      if (it._sap === digits) return 9;
+      if (it._sap.indexOf(digits) !== -1) return 7;
+    }
     if (digits.length >= 3 && it._pn.indexOf(digits) !== -1) return 7;
     if (it._w.indexOf(t) !== -1) return 4;
     for (const w of it._w) if (w.length > t.length && w.indexOf(t) === 0) return 2.5;
     if (it._b.indexOf(t) !== -1) return 1.5;
-    if (t.length >= 4) for (const w of it._w) if (w.length >= 4 && this.near1(w, t)) return 1;
+    // no typo-matching on long numbers: a SAP or part number one digit off is a different part
+    if (t.length >= 4 && !/^\d{6,}$/.test(t)) for (const w of it._w) if (w.length >= 4 && this.near1(w, t)) return 1;
     return 0;
   }
 
@@ -785,6 +792,7 @@ class Component extends DCLogic {
       const dirty = qv !== it.q;
       const fields = [];
       if (it.c) fields.push({ k: "Characteristics", v: it.c });
+      if (it.sap) fields.push({ k: "SAP no.", v: it.sap });
       fields.push({ k: "Location", v: it.loc || "\u2014" });
       fields.push({ k: "On hand", v: it.q === null ? "\u2014" : String(it.q) });
       if (it.m) fields.push({ k: "Machine", v: it.m });
@@ -831,6 +839,7 @@ class Component extends DCLogic {
         },
         onQtySave: () => this.propose(it, [{ f: "q", from: it.q, to: qv }], "Change the stock count?"),
         sub: subBits.join("  \u00b7  "),
+        sapText: it.sap ? "SAP " + it.sap : "", hasSap: !!it.sap,
         pnText: showSupplier ? (it.pn || "\u2014") : "",
         supText: showSupplier ? it.s : "",
         inStock: qv > 0, noStock: qv === 0,
@@ -930,7 +939,7 @@ class Component extends DCLogic {
           { who: this.state.who, id: rec.id, part: rec.d, changes: [{ f: "d", from: "(new part)", to: rec.d }] });
         this.setState({
           formOpen: false, formNote: "",
-          form: { d: "", c: "", t: "", m: "", ln: "", p: "", loc: "", s: "", pn: "", q: "" },
+          form: { d: "", c: "", sap: "", t: "", m: "", ln: "", p: "", loc: "", s: "", pn: "", q: "" },
           q: rec.d, open: rec.id, limit: 0
         });
       },
